@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>直流母线排查问答</title>
+  <style>
+    :root { font-family: system-ui, "Microsoft YaHei", sans-serif; color: #182c2a; background: #f3f6f3; line-height: 1.55; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1080px; margin: 0 auto; padding: clamp(20px, 5vw, 52px); }
+    h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+    h2 { margin: 0 0 12px; font-size: 1.1rem; }
+    p { margin: 0 0 12px; }
+    header { border-bottom: 1px solid #cbd9d1; padding-bottom: 18px; margin-bottom: 24px; }
+    header p, .muted { color: #4d635d; }
+    header p { margin: 0; }
+    .layout { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2.25fr); gap: clamp(18px, 4vw, 40px); }
+    nav { display: grid; gap: 6px; }
+    button, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .step { text-align: left; padding: 9px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; }
+    .step:hover, .step[aria-pressed="true"] { background: #e0eee6; border-color: #a7c9b5; }
+    #node-detail { margin-top: 14px; font-size: .94rem; }
+    .console { background: white; padding: clamp(16px, 3vw, 26px); border: 1px solid #cbd9d1; border-radius: 12px; min-width: 0; }
+    .suggestions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .suggestions button { max-width: 100%; text-align: left; border: 1px solid #cbd9d1; padding: 5px 9px; border-radius: 5px; background: #f6f8f6; color: #263f38; font-size: .87rem; }
+    textarea { display: block; width: 100%; min-height: 88px; resize: vertical; padding: 9px 11px; margin-top: 5px; border: 1px solid #9eb4aa; border-radius: 6px; }
+    button:focus-visible, textarea:focus-visible { outline: 2px solid #20795e; outline-offset: 2px; }
+    .submit { background: #21614c; color: white; padding: 8px 17px; margin-top: 9px; border: 0; border-radius: 6px; }
+    #answer { border-top: 1px solid #cbd9d1; margin-top: 19px; padding-top: 16px; }
+    #answer article + article { margin-top: 13px; }
+    #answer h3 { margin: 0 0 4px; font-size: .96rem; }
+    #answer article p { margin: 0; overflow-wrap: anywhere; }
+    #answer article .sources { margin-top: 3px; color: #4d635d; font-size: .82rem; }
+    @media (max-width: 640px) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>直流母线排查问答</h1>
+      <p>1 号直流配电柜 · 现场责任人视角 · 合成回放</p>
+    </header>
+    <div class="layout">
+      <aside>
+        <h2>当前流程节点</h2>
+        <nav id="nodes" aria-label="切换回放节点"></nav>
+        <p id="node-detail" class="muted"></p>
+      </aside>
+      <section class="console" aria-labelledby="ask-title">
+        <h2 id="ask-title">向排查助手提问</h2>
+        <div id="suggestions" class="suggestions" aria-label="可试问的问题"></div>
+        <form id="ask">
+          <label for="question">你的问题</label>
+          <textarea id="question" required maxlength="400"></textarea>
+          <button class="submit" type="submit">提问</button>
+        </form>
+        <div id="answer" aria-live="polite"></div>
+      </section>
+    </div>
+  </main>
+  <script type="application/json" id="case-data">
+{
+  "feeders": [
+    1,
+    2,
+    3,
+    4
+  ],
+  "observations": [
+    {
+      "id": "E-F03",
+      "object": 3,
+      "value": 0.28
+    },
+    {
+      "id": "E-F04",
+      "object": 4,
+      "value": 15.6
+    }
+  ],
+  "threshold": 0.5,
+  "figureThreshold": 1,
+  "dialogue": "馈线3我刚用表量了，0.3左右，先别往下走了，把馈线2的数据也查一下",
+  "actionTitles": {
+    "ACT-CONFIRM-CHANGES": "确认系统状态是否发生变化",
+    "ACT-READ-INSULATION": "查询指定支路绝缘数据",
+    "ACT-QUERY-THRESHOLD": "核对支路判据及图文冲突",
+    "ACT-SEARCH-CASES": "检索接口变更与绝缘下降的类似案例",
+    "ACT-SUMMARIZE": "汇总读数、检查覆盖并登记冲突",
+    "ACT-REVIEW-CANDIDATE": "审核证据覆盖并提交候选结果",
+    "ACT-CONFIRM-AUTHORIZATION": "取得候选支路处置审批并核对负荷",
+    "ACT-RECORD-RETEST": "由责任人处置并提交母线复测",
+    "ACT-PROPOSE-DIALOGUE": "识别对话意图并形成待确认提案",
+    "ACT-APPEND-MANUAL-EVIDENCE": "确认并补录现场证据",
+    "ACT-PAUSE-AGENT": "经澄清确认后暂停智能体"
+  },
+  "referenceTitles": {
+    "R-01": "以已确认告警启动",
+    "R-02": "先检查变更对象，完成清单覆盖",
+    "R-03": "严格按获审阈值判定支路",
+    "R-04": "扩大排查范围",
+    "R-05": "处置审批、负荷核对与复测",
+    "R-06": "证据有效性与接口测点缺口",
+    "R-07": "只读、角色分工和历史案例",
+    "R-08": "人工节点内的追加查询和意图澄清",
+    "ACT-CONFIRM-CHANGES": "确认系统状态是否发生变化",
+    "ACT-READ-INSULATION": "查询指定支路绝缘数据",
+    "ACT-QUERY-THRESHOLD": "核对支路判据及图文冲突",
+    "ACT-SEARCH-CASES": "检索接口变更与绝缘下降的类似案例",
+    "ACT-SUMMARIZE": "汇总读数、检查覆盖并登记冲突",
+    "ACT-REVIEW-CANDIDATE": "审核证据覆盖并提交候选结果",
+    "ACT-CONFIRM-AUTHORIZATION": "取得候选支路处置审批并核对负荷",
+    "ACT-RECORD-RETEST": "由责任人处置并提交母线复测",
+    "ACT-PROPOSE-DIALOGUE": "识别对话意图并形成待确认提案",
+    "ACT-APPEND-MANUAL-EVIDENCE": "确认并补录现场证据",
+    "ACT-PAUSE-AGENT": "经澄清确认后暂停智能体",
+    "CF-01": "规程 §3.2.3 与图 3-1 的阈值冲突",
+    "D-01": "测试性 D 矩阵",
+    "GAP-01": "接口独立证据缺口",
+    "COMBO-CHECK-CHANGES": "变更支路检查组合",
+    "COMBO-OPERATOR-PROPOSAL": "人工节点行动提案组合",
+    "E-F03": "馈线 3 模拟查询结果（原例 §2.3 S1）",
+    "E-F04": "馈线 4 模拟查询结果（原例 §2.3 S2）"
+  }
+}
+</script>
+  <script>
+    const fixture = JSON.parse(document.querySelector("#case-data").textContent);
+    const stages = {
+      N2: {title:"确认系统状态是否发生变化", detail:"等待责任人提交变更清单。", questions:["现在要我做什么？","为什么先查变更支路？","把馈线2的数据也查一下"]},
+      N3: {title:"依次检查有变化部分电路或接口", detail:"回放中馈线 3 已返回，馈线 4 仍在查询。", questions:["查到什么了？","把馈线2的数据也查一下","查到馈线3异常后还要查馈线4吗？"]},
+      N6_AUTH: {title:"取得处置审批并核对负荷", detail:"两条变更支路均已返回。处置审批和负荷核对尚未确认。", questions:["为什么现在要审批？","现在可以处置馈线3吗？","0.5和1 MΩ到底用哪个？"]},
+      N6: {title:"隔离故障支路并复测", detail:"此回放节点假设审批和负荷核对已完成，等待责任人提交处置与复测。", questions:[fixture.dialogue,"可以提交已解决吗？","把馈线2的数据也查一下"]}
+    };
+    const byValue = Object.fromEntries(fixture.observations.map(item => [item.object, item]));
+    const action = (id) => fixture.actionTitles[id];
+    const part = (type, text, refs = []) => ({type,text,refs});
+    const observation = (feeder) => byValue[feeder] && "馈线 " + feeder + " 为 " + byValue[feeder].value + " MΩ";
+    const asksForReading = /查|数据|多少|读数|测量值|绝缘值/;
+    const appendIntent = /补录|记下|记录|我.{0,12}(?:测|量)/;
+    const askForDecision = /审批|权限|断开|隔离|处置|操作|可以动/;
+    const nodeQuestions = /现在|进展|下一步|怎么走|要我做|查到什么|为什么|做什么|完成/;
+    const labels = {answer:"答复", proposal:"待确认提案", clarify:"需要澄清", boundary:"权限与状态"};
+
+    function segments(question) {
+      const items = [];
+      for (const item of question.split(/[，,。；;？！?!\n]+/).map(value => value.trim()).filter(Boolean)) {
+        if (/^(?:大约|约)?\s*\d+(?:\.\d+)?\s*(?:MΩ|兆欧|左右|上下)$/i.test(item)
+          && items.length && appendIntent.test(items.at(-1))) {
+          items[items.length - 1] += " " + item;
+        } else {
+          items.push(item);
+        }
+      }
+      return items;
+    }
+
+    function getAnswers(node, question) {
+      const answers = [];
+      const add = (type, text, refs) => answers.push(part(type,text,refs));
+      for (const text of segments(question)) {
+        const feeders = [...new Set([...text.matchAll(/馈线\s*([0-9]+)/g)].map(match => Number(match[1])))];
+        const feeder = feeders[0];
+        const supplied = text.match(/(?:约|=|为|是|测得|测到|测了|量了)?\s*(\d+(?:\.\d+)?)\s*(?:MΩ|兆欧|左右|上下)/i);
+
+        if (/停止整个|终止|停止排查|关闭工单/.test(text)) {
+          add("boundary","停止整个排查需要独立确认和相应权限。当前工作流状态保持原状。",["R-08"]);
+        } else if (/先别|不要往下|等一下|暂停|缓一缓/.test(text)) {
+          add("clarify","你是想暂时停止智能体工作，让当前节点保持原状，还是有其他安排？",["R-08"]);
+        } else if (appendIntent.test(text) && !/提交|已解决|结案|归档/.test(text)) {
+          const value = supplied?.[1];
+          if (feeders.length !== 1 || !value) {
+            add("clarify","请明确要补录哪条馈线，并给出实测值和单位。",["R-06","R-08"]);
+          } else if (!fixture.feeders.includes(feeder)) {
+            add("clarify","请核对馈线编号，本案例设备只有馈线 1 至 4。",["R-06"]);
+          } else if (node === "N6") {
+            const approximate = /约|左右|上下/.test(text);
+            add("proposal",action("ACT-APPEND-MANUAL-EVIDENCE") + "。拟将馈线 " + feeder + " 的现场读数 " + (approximate ? "约 " : "") + value + " MΩ 作为独立证据，确认后才可补录。",["ACT-APPEND-MANUAL-EVIDENCE","R-06","R-08"]);
+          } else {
+            add("boundary","可以说明现场读数，但当前节点的演示权限没有开放现场证据补录。",["R-08"]);
+          }
+        } else if (/阈值|判据|0\.5.*1|1.*0\.5/.test(text)) {
+          add("answer","本次演示选用规程文字的 " + fixture.threshold + " MΩ，图 3-1 写的是 " + fixture.figureThreshold + " MΩ，冲突仍待审核。判定使用严格小于。",["R-03","CF-01"]);
+        } else if (/提交|已解决|恢复|结案|归档/.test(text)) {
+          add("boundary","只有责任人确认母线恢复并提交有效复测证据后，流程才能归档为已解决。本次回放还没有母线恢复记录。",["R-05","ACT-RECORD-RETEST"]);
+        } else if (askForDecision.test(text)) {
+          if (node === "N6_AUTH") {
+            add("answer",observation(3) + "，低于演示文字阈值 " + fixture.threshold + " MΩ，所以进入处置审批。当前须由值班负责人同意，由现场人员确认目标一致并核对重要负荷。",["E-F03","R-03","R-05","ACT-CONFIRM-AUTHORIZATION"]);
+          } else if (node === "N6") {
+            add("boundary","此节点回放以已核对审批和负荷为前提。现场责任人按获审规程处理并亲自提交复测记录。",["R-05","ACT-RECORD-RETEST"]);
+          } else {
+            add("boundary","当前还在确认或取证阶段。先完成变更清单与证据审核，再由流程引擎计算是否进入人工审批。",["R-02","R-03","R-05"]);
+          }
+        } else if (/先查变更|还要查|要不要.*馈线4|首个|全查/.test(text)) {
+          add("answer","先查近期接入、检修或改线的对象。变更清单里的每项都要返回证据或明确缺项，馈线 3 出现低值后仍需检查馈线 4。",["R-02","COMBO-CHECK-CHANGES"]);
+        } else if (/受潮|真正原因|故障原因/.test(text)) {
+          add("answer","历史案例和 D 矩阵提示接口受潮是一种可能。回放资料缺少接口模块二的独立证据，当前无法确认这次故障原因。",["R-06","R-07","D-01","GAP-01"]);
+        } else if (feeders.length && asksForReading.test(text)) {
+          if (feeders.length > 1) {
+            add("clarify","请逐条指定要看的馈线，便于分别核对取证范围和证据。",["R-06"]);
+          } else if (!fixture.feeders.includes(feeder)) {
+            add("clarify","请核对馈线编号，本案例设备只有馈线 1 至 4。",["R-06"]);
+          } else if ((node === "N3" && feeder === 3) || (["N6_AUTH", "N6"].includes(node) && byValue[feeder])) {
+            const progress = node === "N3" ? "；馈线 4 仍在查询。" : "；取数窗口为 09:00–10:00。";
+            add("answer",observation(feeder) + progress,[byValue[feeder].id,"R-06"]);
+          } else if (node === "N3" && feeder === 4) {
+            add("answer","馈线 4 已列入当前自动取证范围，结果尚未返回。",["R-02","COMBO-CHECK-CHANGES"]);
+          } else if (node === "N6") {
+            add("proposal",action("ACT-READ-INSULATION") + "。可确认后追加查询馈线 " + feeder + " 的对地绝缘记录。回放库当前没有该支路的读数。",["ACT-READ-INSULATION","COMBO-OPERATOR-PROPOSAL","R-08"]);
+          } else {
+            add("boundary",node === "N3" ? "馈线 " + feeder + " 不在已确认变更清单内。当前先完成馈线 3 和 4；后续是否扩查由工作流判断。" : "当前节点尚未开放这项追加查询，本次可见证据中也没有该支路读数。",["R-02","R-04","R-08"]);
+          }
+        } else if (nodeQuestions.test(text)) {
+          if (node === "N2") add("answer","请按馈线填写近期接入、检修或改线情况及关联接口。如果核对后没有变化，可明确提交空清单。",["R-02","ACT-CONFIRM-CHANGES"]);
+          if (node === "N3") add("answer",observation(3) + "；馈线 4 尚在取证。所有变更对象均返回证据或缺项后，才汇总并提交流程引擎。",["E-F03","R-02","COMBO-CHECK-CHANGES"]);
+          if (node === "N6_AUTH") add("answer",observation(3) + "，" + observation(4) + "。现在等待处置审批和负荷核对。",["E-F03","E-F04","R-05"]);
+          if (node === "N6") add("answer","现在等待责任人提交处置与母线复测记录。你也可以提出补录现场证据或追加只读查询。",["R-05","R-08"]);
+        } else {
+          add("clarify","你想了解当前节点、证据和判据，还是要提出补录或加查？可以带上馈线编号。");
+        }
+      }
+      return answers;
+    }
+
+    const get = (id) => document.querySelector("#" + id);
+    const field = get("question");
+    const answer = get("answer");
+    let current = "N3";
+    function showAnswer() {
+      if (!field.value.trim()) return;
+      const items = getAnswers(current, field.value);
+      const parts = items.length ? items : [part("clarify","请写下要询问的问题。")];
+      answer.replaceChildren(...parts.map(item => {
+        const article = document.createElement("article");
+        const heading = document.createElement("h3");
+        const body = document.createElement("p");
+        heading.textContent = labels[item.type];
+        body.textContent = item.text;
+        article.append(heading,body);
+        if (item.refs.length) {
+          const sources = document.createElement("p");
+          sources.className = "sources";
+          sources.textContent = "依据 · " + item.refs.map(ref => fixture.referenceTitles[ref] || ref).join(" / ");
+          article.append(sources);
+        }
+        return article;
+      }));
+    }
+    function selectNode(id) {
+      current = id;
+      const stage = stages[id];
+      get("node-detail").textContent = stage.detail;
+      for (const button of get("nodes").children) button.setAttribute("aria-pressed", String(button.dataset.node === id));
+      get("suggestions").replaceChildren(...stage.questions.map(question => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = question;
+        button.addEventListener("click", () => { field.value = question; showAnswer(); });
+        return button;
+      }));
+      showAnswer();
+    }
+    for (const [id, stage] of Object.entries(stages)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "step";
+      button.dataset.node = id;
+      button.textContent = stage.title;
+      button.addEventListener("click", () => selectNode(id));
+      get("nodes").append(button);
+    }
+    get("ask").addEventListener("submit", event => { event.preventDefault(); showAnswer(); });
+    field.value = "把馈线2的数据也查一下";
+    selectNode(current);
+  </script>
+</body>
+</html>

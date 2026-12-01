@@ -1,0 +1,175 @@
+{
+  "id": "ACTLIB-DC-BUS-LEAKAGE",
+  "version": "1.0.0-demo",
+  "workflow_ref": {"file": "workflow.bpmn", "process_id": "Process_DC_Bus_Leakage"},
+  "knowledge_ref": {"file": "knowledge.json", "id": "KNW-DC-BUS-LEAKAGE"},
+  "roles": {
+    "responsible_operator": "现场责任人",
+    "shift_supervisor": "值班负责人",
+    "data_agent": "数据子智能体",
+    "knowledge_agent": "知识子智能体",
+    "case_agent": "案例子智能体",
+    "secretary_agent": "秘书",
+    "lead_agent": "主智能体"
+  },
+  "resources": {
+    "CAB01-PIPELINE": {"title": "1 号直流配电柜数据管道", "mode": "read_only", "allowed_role": "data_agent"},
+    "DC-PROCEDURES": {"title": "直流配电运维规程库", "mode": "read_only", "allowed_role": "knowledge_agent"},
+    "DC-HISTORY": {"title": "直流系统历史排查案例", "mode": "read_only", "allowed_role": "case_agent"},
+    "DC-INSULATION-SKILL": {"title": "直流绝缘数据解读", "mode": "read_only", "allowed_role": "lead_agent"}
+  },
+  "actions": [
+    {
+      "id": "ACT-CONFIRM-CHANGES",
+      "title": "确认系统状态是否发生变化",
+      "role": "responsible_operator",
+      "effect": "manual_record",
+      "inputs": {"fault_snapshot": "confirmed_fault", "asset_ref": "cabinet_or_bus_id"},
+      "outputs": {"change_state": "confirmed | unresolved", "changed_items": "change_record[]", "changed_feeder_count": "integer"},
+      "rule_refs": ["R-01", "R-02"],
+      "notes": "change_state 为 confirmed 时，空清单表示已确认无变化。每一项包含 feeder_ref、interface_refs 和 reason。"
+    },
+    {
+      "id": "ACT-READ-INSULATION",
+      "title": "查询指定支路绝缘数据",
+      "role": "data_agent",
+      "resource_ref": "CAB01-PIPELINE",
+      "effect": "read_only",
+      "inputs": {"feeder_ref": "feeder_id", "interface_refs": "interface_id[]", "window": "time_window"},
+      "outputs": {"status": "ok | no_data | unavailable", "records": "insulation_evidence[]", "missing_targets": "object_id[]"},
+      "rule_refs": ["R-02", "R-04", "R-06", "R-07"],
+      "notes": "验证目标是否属于本柜及测点映射是否可用。证据含对象、时间或回放窗口、原值、单位、质量和来源。接口独立值缺失时单独记录缺项。"
+    },
+    {
+      "id": "ACT-QUERY-THRESHOLD",
+      "title": "核对支路判据及图文冲突",
+      "role": "knowledge_agent",
+      "resource_ref": "DC-PROCEDURES",
+      "effect": "read_only",
+      "inputs": {"query": "procedure_topic", "asset_type": "equipment_type"},
+      "outputs": {"status": "ok | no_data | unavailable", "applicable_claims": "threshold_claim[]", "conflict_refs": "conflict_id[]"},
+      "rule_refs": ["R-03", "R-07"],
+      "notes": "引述 §3.2.3 与图 3-1 的不同数值。已选阈值配置由流程引擎提供。"
+    },
+    {
+      "id": "ACT-SEARCH-CASES",
+      "title": "检索接口变更与绝缘下降的类似案例",
+      "role": "case_agent",
+      "resource_ref": "DC-HISTORY",
+      "effect": "read_only",
+      "inputs": {"search_terms": "string[]"},
+      "outputs": {"status": "ok | no_data | unavailable", "similar_cases": "case_summary[]"},
+      "rule_refs": ["R-07"],
+      "notes": "附上设备型号和当前场景的适用性差异。没有类似案例时返回空列表与状态。"
+    },
+    {
+      "id": "ACT-SUMMARIZE",
+      "title": "汇总读数、检查覆盖并登记冲突",
+      "role": "secretary_agent",
+      "effect": "read_only",
+      "inputs": {"expected_targets": "object_id[]", "coverage_mode": "coverage_mode", "insulation_results": "query_result[]", "threshold_result": "threshold_lookup_result", "history_result": "history_lookup_result | null", "previous_scope_result": "candidate_result | null"},
+      "outputs": {"normalized_evidence": "insulation_evidence_mohm[]", "conflict_refs": "conflict_id[]", "missing_targets": "object_id[]", "minimum_mohm": "number_MΩ | null", "minimum_feeder_refs": "feeder_id[]"},
+      "rule_refs": ["R-02", "R-03", "R-04", "R-06", "R-07"],
+      "notes": "同对象重复证据按有效时间与来源归并。并列最低值保留全部支路编号。可接受的历史记录仅用于提示可能原因。"
+    },
+    {
+      "id": "ACT-REVIEW-CANDIDATE",
+      "title": "审核证据覆盖并提交候选结果",
+      "role": "lead_agent",
+      "resource_ref": "DC-INSULATION-SKILL",
+      "effect": "read_only",
+      "inputs": {"summary": "evidence_summary", "requested_scope": "object_id[]"},
+      "outputs": {"candidate_state": "complete | insufficient_evidence", "readings_mohm": "feeder_reading[]", "minimum_mohm": "number_MΩ | null", "minimum_feeder_refs": "feeder_id[]", "evidence_refs": "evidence_id[]", "conflict_refs": "conflict_id[]", "missing_targets": "object_id[]"},
+      "rule_refs": ["R-02", "R-03", "R-04", "R-06", "R-07"],
+      "notes": "结果交给流程引擎。引擎使用已选阈值计算低值支路并决定分支。"
+    },
+    {
+      "id": "ACT-CONFIRM-AUTHORIZATION",
+      "title": "取得候选支路处置审批并核对负荷",
+      "role": "responsible_operator",
+      "approver_role": "shift_supervisor",
+      "effect": "manual_record",
+      "inputs": {"eligible_feeder_refs": "feeder_id[]", "candidate_evidence_refs": "evidence_id[]"},
+      "outputs": {"authorization_state": "approved | rejected | unresolved", "authorized_feeder_refs": "feeder_id[]", "approved_targets_match": "boolean", "important_load_state": "none | present | unknown"},
+      "rule_refs": ["R-05"],
+      "notes": "确认拟处置对象、获准对象和负荷核对记录对应。流程使用 approved_targets_match 校验对象一致性。"
+    },
+    {
+      "id": "ACT-RECORD-RETEST",
+      "title": "由责任人处置并提交母线复测",
+      "role": "responsible_operator",
+      "effect": "human_only_equipment_state_change",
+      "inputs": {"authorization": "approved_scope_record", "load_confirmation": "no_important_load_record"},
+      "outputs": {"disposition_ref": "manual_record_id", "retest_evidence_ref": "evidence_id | null", "retest_evidence_ok": "boolean", "retest_state": "recovered | not_recovered | unknown"},
+      "rule_refs": ["R-05", "R-08"],
+      "notes": "处置与复测由责任人按现场已审核规程完成。由责任人亲自提交结果。"
+    },
+    {
+      "id": "ACT-PROPOSE-DIALOGUE",
+      "title": "识别对话意图并形成待确认提案",
+      "role": "lead_agent",
+      "effect": "proposal_only",
+      "inputs": {"utterance": "string", "current_node": "workflow_node_id", "available_actions": "action_id[]"},
+      "outputs": {"proposals": "pending_action[]", "clarification": "string | null"},
+      "rule_refs": ["R-08"],
+      "notes": "提案经责任人选择后才生效。终止整个排查使用独立确认，不进入普通提案。"
+    },
+    {
+      "id": "ACT-APPEND-MANUAL-EVIDENCE",
+      "title": "确认并补录现场证据",
+      "role": "responsible_operator",
+      "effect": "manual_record",
+      "inputs": {"object_ref": "object_id", "value": "number", "unit": "unit", "approximate": "boolean", "confirmation": "operator_confirmation"},
+      "outputs": {"evidence_ref": "evidence_id"},
+      "rule_refs": ["R-06", "R-08"],
+      "notes": "保留原先系统读数以及新增记录的来源与近似性。"
+    },
+    {
+      "id": "ACT-PAUSE-AGENT",
+      "title": "经澄清确认后暂停智能体",
+      "role": "responsible_operator",
+      "effect": "agent_activity_state_only",
+      "inputs": {"clarified_scope": "agent_only", "confirmation": "operator_confirmation"},
+      "outputs": {"agent_state": "paused"},
+      "rule_refs": ["R-08"],
+      "notes": "工作流实例保持在当前人工节点，可恢复智能体工作。"
+    }
+  ],
+  "combinations": [
+    {
+      "id": "COMBO-CHECK-CHANGES",
+      "workflow_node": "N3",
+      "action_refs": ["ACT-READ-INSULATION", "ACT-QUERY-THRESHOLD", "ACT-SEARCH-CASES", "ACT-SUMMARIZE", "ACT-REVIEW-CANDIDATE"],
+      "pattern": "按变更清单实例化支路查询，与判据和历史检索并行。接收各分支返回值或明确缺项后汇总，再审核。"
+    },
+    {
+      "id": "COMBO-CHECK-REMAINING",
+      "workflow_node": "N5",
+      "action_refs": ["ACT-READ-INSULATION", "ACT-QUERY-THRESHOLD", "ACT-SUMMARIZE", "ACT-REVIEW-CANDIDATE"],
+      "pattern": "对本母线下尚未检查的馈线查询一轮。可沿用同实例有效判据，否则重查。保留已通过审核的前序读数，合并后再交流程引擎。",
+      "writes_workflow_state": {"remaining_scope_checked": true}
+    },
+    {
+      "id": "COMBO-OPERATOR-PROPOSAL",
+      "workflow_node": "N6",
+      "action_refs": ["ACT-PROPOSE-DIALOGUE", "ACT-APPEND-MANUAL-EVIDENCE", "ACT-READ-INSULATION", "ACT-PAUSE-AGENT"],
+      "pattern": "主智能体提出建议。责任人逐项确认补录及只读加查，并澄清是否暂停。此组合在人工节点等待期间可选，不触发主流程提交或跳转。"
+    }
+  ],
+  "reference_task_graph": {
+    "workflow_node": "N3",
+    "replay_ref": "REPLAY-DC-01",
+    "binding_convention": "knowledge_path 指向 knowledge.json 内字段。task_ref 绑定前驱任务的结构化输出。其余值为该回放的常量。",
+    "projections": {
+      "target_ids_for_coverage_mode": "从变更记录提取并去重馈线编号。branch_level_demo 仅以馈线为必查对象，仍记录关联接口的独立证据缺项。要求接口直接证据时，同时加入 interface_refs 中的接口编号。"
+    },
+    "tasks": [
+      {"id": "S1", "action_ref": "ACT-READ-INSULATION", "inputs": {"feeder_ref": "FEEDER-03", "interface_refs": ["IF-02"], "window": {"knowledge_path": "replay.window"}}, "depends_on": []},
+      {"id": "S2", "action_ref": "ACT-READ-INSULATION", "inputs": {"feeder_ref": "FEEDER-04", "interface_refs": [], "window": {"knowledge_path": "replay.window"}}, "depends_on": []},
+      {"id": "S3", "action_ref": "ACT-QUERY-THRESHOLD", "inputs": {"query": "支路绝缘电阻判定阈值", "asset_type": "直流配电支路"}, "depends_on": []},
+      {"id": "S4", "action_ref": "ACT-SEARCH-CASES", "inputs": {"search_terms": ["接口模块", "新接入", "绝缘下降"]}, "depends_on": [], "required_for_conclusion": false},
+      {"id": "S5", "action_ref": "ACT-SUMMARIZE", "inputs": {"insulation_results": [{"task_ref": "S1"}, {"task_ref": "S2"}], "threshold_result": {"task_ref": "S3"}, "history_result": {"task_ref": "S4"}, "expected_targets": {"knowledge_path": "replay.confirmed_changes", "projection": "target_ids_for_coverage_mode"}, "coverage_mode": {"knowledge_path": "replay.coverage_mode"}, "previous_scope_result": null}, "depends_on": ["S1", "S2", "S3", "S4"]},
+      {"id": "S6", "action_ref": "ACT-REVIEW-CANDIDATE", "inputs": {"summary": {"task_ref": "S5"}, "requested_scope": {"knowledge_path": "replay.confirmed_changes", "projection": "target_ids_for_coverage_mode"}}, "depends_on": ["S5"]}
+    ]
+  }
+}

@@ -1,0 +1,417 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_DC_Bus_Leakage" targetNamespace="urn:graduate-project:phm:dc-bus-leakage:1" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/" exporter="PHM Graduate Demo" exporterVersion="1.0.0-demo">
+  <bpmn:process id="Process_DC_Bus_Leakage" name="直流母线漏电排查" isExecutable="false">
+    <bpmn:documentation>来源：《PHM智能体三个研究课题示例案例》§0–§3.1。配套 actions.json 与 knowledge.json。流程用于合成回放。remaining_scope_checked 初始为 false，完成或尝试扩大排查后置为 true。授权、负荷、复测证据和结束状态须来自本实例。待复核是演示收敛状态，表示未闭环。</bpmn:documentation>
+    <bpmn:startEvent id="N1" name="绝缘监测报警">
+      <bpmn:documentation>沿用已确认故障快照。知识 R-01。</bpmn:documentation>
+      <bpmn:outgoing>F_start</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="N2" name="确认系统状态是否发生变化">
+      <bpmn:documentation>行动 ACT-CONFIRM-CHANGES。提交变更清单和来源。记录已确认的空清单与未确认清单的区别。</bpmn:documentation>
+      <bpmn:incoming>F_start</bpmn:incoming>
+      <bpmn:outgoing>F_changes</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_CHANGES" gatewayDirection="Diverging" default="F_changes_pending" name="变更清单状态">
+      <bpmn:incoming>F_changes</bpmn:incoming>
+      <bpmn:outgoing>F_changes_found</bpmn:outgoing>
+      <bpmn:outgoing>F_changes_empty</bpmn:outgoing>
+      <bpmn:outgoing>F_changes_pending</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="E_PENDING_CHANGES" name="待复核：清单未确认">
+      <bpmn:documentation>待人工补齐变更清单。演示状态，未闭环。</bpmn:documentation>
+      <bpmn:incoming>F_changes_pending</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:subProcess id="N3" name="依次检查有变化部分电路或接口">
+      <bpmn:documentation>组合 COMBO-CHECK-CHANGES。支路查询任务按变更馈线数并行实例化。在固定用例中对应 S1 和 S2。并行取证完成后核对清单覆盖。参见知识 R-02、R-03、R-06、R-07。</bpmn:documentation>
+      <bpmn:incoming>F_changes_found</bpmn:incoming>
+      <bpmn:outgoing>F_checked_changes</bpmn:outgoing>
+      <bpmn:startEvent id="T_START">
+        <bpmn:outgoing>F_T_START_P_SPLIT</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:parallelGateway id="P_SPLIT" gatewayDirection="Diverging">
+        <bpmn:incoming>F_T_START_P_SPLIT</bpmn:incoming>
+        <bpmn:outgoing>F_P_SPLIT_T_READ</bpmn:outgoing>
+        <bpmn:outgoing>F_P_SPLIT_S3</bpmn:outgoing>
+        <bpmn:outgoing>F_P_SPLIT_S4</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:serviceTask id="T_READ" name="逐项查询变更支路及关联接口">
+        <bpmn:documentation>行动 ACT-READ-INSULATION。集合为 N2 已确认的变更馈线清单，每个实例绑定自身的支路、关联接口和查询时窗。</bpmn:documentation>
+        <bpmn:incoming>F_P_SPLIT_T_READ</bpmn:incoming>
+        <bpmn:outgoing>F_T_READ_P_JOIN</bpmn:outgoing>
+        <bpmn:multiInstanceLoopCharacteristics isSequential="false">
+          <bpmn:loopCardinality xsi:type="bpmn:tFormalExpression">changed_feeder_count</bpmn:loopCardinality>
+        </bpmn:multiInstanceLoopCharacteristics>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="S3" name="核对判据与图文冲突">
+        <bpmn:documentation>行动 ACT-QUERY-THRESHOLD。</bpmn:documentation>
+        <bpmn:incoming>F_P_SPLIT_S3</bpmn:incoming>
+        <bpmn:outgoing>F_S3_P_JOIN</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="S4" name="检索类似历史案例">
+        <bpmn:documentation>行动 ACT-SEARCH-CASES。返回查询结果或缺项状态，供汇总参考。</bpmn:documentation>
+        <bpmn:incoming>F_P_SPLIT_S4</bpmn:incoming>
+        <bpmn:outgoing>F_S4_P_JOIN</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:parallelGateway id="P_JOIN" gatewayDirection="Converging">
+        <bpmn:incoming>F_T_READ_P_JOIN</bpmn:incoming>
+        <bpmn:incoming>F_S3_P_JOIN</bpmn:incoming>
+        <bpmn:incoming>F_S4_P_JOIN</bpmn:incoming>
+        <bpmn:outgoing>F_P_JOIN_S5</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:serviceTask id="S5" name="汇总读数、覆盖和冲突">
+        <bpmn:documentation>行动 ACT-SUMMARIZE。</bpmn:documentation>
+        <bpmn:incoming>F_P_JOIN_S5</bpmn:incoming>
+        <bpmn:outgoing>F_S5_S6</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:serviceTask id="S6" name="审核并提交候选结果">
+        <bpmn:documentation>行动 ACT-REVIEW-CANDIDATE。</bpmn:documentation>
+        <bpmn:incoming>F_S5_S6</bpmn:incoming>
+        <bpmn:outgoing>F_S6_T_END</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="T_END">
+        <bpmn:incoming>F_S6_T_END</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="F_T_START_P_SPLIT" sourceRef="T_START" targetRef="P_SPLIT" />
+      <bpmn:sequenceFlow id="F_P_SPLIT_T_READ" sourceRef="P_SPLIT" targetRef="T_READ" />
+      <bpmn:sequenceFlow id="F_P_SPLIT_S3" sourceRef="P_SPLIT" targetRef="S3" />
+      <bpmn:sequenceFlow id="F_P_SPLIT_S4" sourceRef="P_SPLIT" targetRef="S4" />
+      <bpmn:sequenceFlow id="F_T_READ_P_JOIN" sourceRef="T_READ" targetRef="P_JOIN" />
+      <bpmn:sequenceFlow id="F_S3_P_JOIN" sourceRef="S3" targetRef="P_JOIN" />
+      <bpmn:sequenceFlow id="F_S4_P_JOIN" sourceRef="S4" targetRef="P_JOIN" />
+      <bpmn:sequenceFlow id="F_P_JOIN_S5" sourceRef="P_JOIN" targetRef="S5" />
+      <bpmn:sequenceFlow id="F_S5_S6" sourceRef="S5" targetRef="S6" />
+      <bpmn:sequenceFlow id="F_S6_T_END" sourceRef="S6" targetRef="T_END" />
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="G_SCOPE_MERGE" gatewayDirection="Converging">
+      <bpmn:incoming>F_checked_changes</bpmn:incoming>
+      <bpmn:incoming>F_checked_remaining</bpmn:incoming>
+      <bpmn:outgoing>F_assess</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:exclusiveGateway id="N4" gatewayDirection="Diverging" default="F_result_pending" name="取证结果能否定位低值支路">
+      <bpmn:documentation>知识 R-03、R-04、R-06。流程引擎按已选阈值评估候选读数。拟处置候选集合来自低于阈值的有效支路读数。图文冲突随证据保留。</bpmn:documentation>
+      <bpmn:incoming>F_assess</bpmn:incoming>
+      <bpmn:outgoing>F_suspect</bpmn:outgoing>
+      <bpmn:outgoing>F_expand</bpmn:outgoing>
+      <bpmn:outgoing>F_result_pending</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:serviceTask id="N5" name="检查其余馈线并合并结果">
+      <bpmn:documentation>组合 COMBO-CHECK-REMAINING。已确认无变化时，范围为全部馈线。只检查一轮，提交候选结果和 remaining_scope_checked。</bpmn:documentation>
+      <bpmn:incoming>F_changes_empty</bpmn:incoming>
+      <bpmn:incoming>F_expand</bpmn:incoming>
+      <bpmn:outgoing>F_checked_remaining</bpmn:outgoing>
+    </bpmn:serviceTask>
+    <bpmn:userTask id="N6_AUTH" name="取得处置审批并核对负荷">
+      <bpmn:documentation>行动 ACT-CONFIRM-AUTHORIZATION。值班负责人审批，责任人核对目标一致性和重要负荷。</bpmn:documentation>
+      <bpmn:incoming>F_suspect</bpmn:incoming>
+      <bpmn:outgoing>F_authorize</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_AUTH" gatewayDirection="Diverging" default="F_auth_pending" name="能否由责任人处置">
+      <bpmn:incoming>F_authorize</bpmn:incoming>
+      <bpmn:outgoing>F_authorized</bpmn:outgoing>
+      <bpmn:outgoing>F_auth_pending</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="N6" name="隔离故障支路并复测">
+      <bpmn:documentation>行动 ACT-RECORD-RETEST。等待责任人亲自提交。等待期间可使用 COMBO-OPERATOR-PROPOSAL 形成补证、加查和澄清提案。</bpmn:documentation>
+      <bpmn:incoming>F_authorized</bpmn:incoming>
+      <bpmn:outgoing>F_retest</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:exclusiveGateway id="G_RETEST" gatewayDirection="Diverging" default="F_retest_pending" name="母线恢复是否已确认">
+      <bpmn:incoming>F_retest</bpmn:incoming>
+      <bpmn:outgoing>F_recovered</bpmn:outgoing>
+      <bpmn:outgoing>F_retest_pending</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:endEvent id="N7" name="已解决">
+      <bpmn:documentation>保留现场责任人提交的复测与恢复证据。</bpmn:documentation>
+      <bpmn:incoming>F_recovered</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="E_PENDING_RESULT" name="待复核：证据不足或未定位">
+      <bpmn:documentation>原因包括证据缺失、阈值未选定和扩查结束后仍无低值支路。原规程空白处仅收敛为待复核状态。</bpmn:documentation>
+      <bpmn:incoming>F_result_pending</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="E_PENDING_AUTH" name="待复核：处置条件未齐">
+      <bpmn:documentation>保留审批、目标匹配与负荷结果。</bpmn:documentation>
+      <bpmn:incoming>F_auth_pending</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:endEvent id="E_PENDING_RETEST" name="待复核：复测未确认恢复">
+      <bpmn:documentation>保留复测缺项或未恢复记录。此状态仍未闭环。</bpmn:documentation>
+      <bpmn:incoming>F_retest_pending</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F_start" sourceRef="N1" targetRef="N2" />
+    <bpmn:sequenceFlow id="F_changes" sourceRef="N2" targetRef="G_CHANGES" />
+    <bpmn:sequenceFlow id="F_changes_found" sourceRef="G_CHANGES" targetRef="N3" name="有变更">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">change_state = "confirmed" and changed_feeder_count &gt; 0</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_changes_empty" sourceRef="G_CHANGES" targetRef="N5" name="已确认无变化">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">change_state = "confirmed" and changed_feeder_count = 0</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_changes_pending" sourceRef="G_CHANGES" targetRef="E_PENDING_CHANGES" />
+    <bpmn:sequenceFlow id="F_checked_changes" sourceRef="N3" targetRef="G_SCOPE_MERGE" />
+    <bpmn:sequenceFlow id="F_checked_remaining" sourceRef="N5" targetRef="G_SCOPE_MERGE" />
+    <bpmn:sequenceFlow id="F_assess" sourceRef="G_SCOPE_MERGE" targetRef="N4" />
+    <bpmn:sequenceFlow id="F_suspect" sourceRef="N4" targetRef="N6_AUTH" name="有低值支路">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">candidate_state = "complete" and threshold_state = "approved_for_demo" and minimum_mohm &lt; effective_threshold_mohm</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_expand" sourceRef="N4" targetRef="N5" name="暂无低值，尚有剩余馈线">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">candidate_state = "complete" and threshold_state = "approved_for_demo" and minimum_mohm &gt;= effective_threshold_mohm and remaining_feeder_count &gt; 0 and remaining_scope_checked = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_result_pending" sourceRef="N4" targetRef="E_PENDING_RESULT" />
+    <bpmn:sequenceFlow id="F_authorize" sourceRef="N6_AUTH" targetRef="G_AUTH" />
+    <bpmn:sequenceFlow id="F_authorized" sourceRef="G_AUTH" targetRef="N6" name="已审批且无重要负荷">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">authorization_state = "approved" and approved_targets_match = true and important_load_state = "none"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_auth_pending" sourceRef="G_AUTH" targetRef="E_PENDING_AUTH" />
+    <bpmn:sequenceFlow id="F_retest" sourceRef="N6" targetRef="G_RETEST" />
+    <bpmn:sequenceFlow id="F_recovered" sourceRef="G_RETEST" targetRef="N7" name="确认恢复且证据有效">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">retest_state = "recovered" and retest_evidence_ok = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="F_retest_pending" sourceRef="G_RETEST" targetRef="E_PENDING_RETEST" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_DC_Bus_Leakage">
+    <bpmndi:BPMNPlane id="Plane_DC_Bus_Leakage" bpmnElement="Process_DC_Bus_Leakage">
+      <bpmndi:BPMNShape id="Shape_N1" bpmnElement="N1">
+        <dc:Bounds x="56" y="226" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="16" y="270" width="116" height="34" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N2" bpmnElement="N2">
+        <dc:Bounds x="138" y="207" width="164" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_G_CHANGES" bpmnElement="G_CHANGES" isMarkerVisible="true">
+        <dc:Bounds x="338" y="219" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="311" y="277" width="104" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_E_PENDING_CHANGES" bpmnElement="E_PENDING_CHANGES">
+        <dc:Bounds x="345" y="99" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="291" y="68" width="145" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N3" bpmnElement="N3" isExpanded="true">
+        <dc:Bounds x="434" y="58" width="820" height="372" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_T_START" bpmnElement="T_START">
+        <dc:Bounds x="454" y="229" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P_SPLIT" bpmnElement="P_SPLIT">
+        <dc:Bounds x="510" y="223" width="42" height="42" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_T_READ" bpmnElement="T_READ">
+        <dc:Bounds x="591" y="111" width="158" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_S3" bpmnElement="S3">
+        <dc:Bounds x="591" y="214" width="158" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_S4" bpmnElement="S4">
+        <dc:Bounds x="591" y="317" width="158" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_P_JOIN" bpmnElement="P_JOIN">
+        <dc:Bounds x="782" y="223" width="42" height="42" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_S5" bpmnElement="S5">
+        <dc:Bounds x="849" y="214" width="144" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_S6" bpmnElement="S6">
+        <dc:Bounds x="1018" y="214" width="146" height="60" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_T_END" bpmnElement="T_END">
+        <dc:Bounds x="1193" y="229" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_G_SCOPE_MERGE" bpmnElement="G_SCOPE_MERGE" isMarkerVisible="true">
+        <dc:Bounds x="1291" y="219" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N4" bpmnElement="N4" isMarkerVisible="true">
+        <dc:Bounds x="1390" y="219" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1336" y="174" width="160" height="30" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N5" bpmnElement="N5">
+        <dc:Bounds x="1040" y="479" width="208" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N6_AUTH" bpmnElement="N6_AUTH">
+        <dc:Bounds x="1526" y="207" width="158" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_G_AUTH" bpmnElement="G_AUTH" isMarkerVisible="true">
+        <dc:Bounds x="1730" y="219" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1685" y="174" width="142" height="29" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N6" bpmnElement="N6">
+        <dc:Bounds x="1859" y="207" width="154" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_G_RETEST" bpmnElement="G_RETEST" isMarkerVisible="true">
+        <dc:Bounds x="2069" y="219" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2021" y="174" width="144" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N7" bpmnElement="N7">
+        <dc:Bounds x="2235" y="226" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2210" y="269" width="86" height="25" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_E_PENDING_RESULT" bpmnElement="E_PENDING_RESULT">
+        <dc:Bounds x="1456" y="563" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1381" y="608" width="186" height="36" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_E_PENDING_AUTH" bpmnElement="E_PENDING_AUTH">
+        <dc:Bounds x="1737" y="453" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1674" y="498" width="158" height="36" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_E_PENDING_RETEST" bpmnElement="E_PENDING_RETEST">
+        <dc:Bounds x="2076" y="453" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2011" y="498" width="165" height="36" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_F_T_START_P_SPLIT" bpmnElement="F_T_START_P_SPLIT">
+        <di:waypoint x="484" y="244.0" />
+        <di:waypoint x="510" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_P_SPLIT_T_READ" bpmnElement="F_P_SPLIT_T_READ">
+        <di:waypoint x="552" y="244.0" />
+        <di:waypoint x="571.5" y="244.0" />
+        <di:waypoint x="571.5" y="141.0" />
+        <di:waypoint x="591" y="141.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_P_SPLIT_S3" bpmnElement="F_P_SPLIT_S3">
+        <di:waypoint x="552" y="244.0" />
+        <di:waypoint x="591" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_P_SPLIT_S4" bpmnElement="F_P_SPLIT_S4">
+        <di:waypoint x="552" y="244.0" />
+        <di:waypoint x="571.5" y="244.0" />
+        <di:waypoint x="571.5" y="347.0" />
+        <di:waypoint x="591" y="347.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_T_READ_P_JOIN" bpmnElement="F_T_READ_P_JOIN">
+        <di:waypoint x="749" y="141.0" />
+        <di:waypoint x="765.5" y="141.0" />
+        <di:waypoint x="765.5" y="244.0" />
+        <di:waypoint x="782" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_S3_P_JOIN" bpmnElement="F_S3_P_JOIN">
+        <di:waypoint x="749" y="244.0" />
+        <di:waypoint x="782" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_S4_P_JOIN" bpmnElement="F_S4_P_JOIN">
+        <di:waypoint x="749" y="347.0" />
+        <di:waypoint x="765.5" y="347.0" />
+        <di:waypoint x="765.5" y="244.0" />
+        <di:waypoint x="782" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_P_JOIN_S5" bpmnElement="F_P_JOIN_S5">
+        <di:waypoint x="824" y="244.0" />
+        <di:waypoint x="849" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_S5_S6" bpmnElement="F_S5_S6">
+        <di:waypoint x="993" y="244.0" />
+        <di:waypoint x="1018" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_S6_T_END" bpmnElement="F_S6_T_END">
+        <di:waypoint x="1164" y="244.0" />
+        <di:waypoint x="1193" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_start" bpmnElement="F_start">
+        <di:waypoint x="92" y="244.0" />
+        <di:waypoint x="138" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_changes" bpmnElement="F_changes">
+        <di:waypoint x="302" y="244.0" />
+        <di:waypoint x="338" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_changes_found" bpmnElement="F_changes_found">
+        <di:waypoint x="388" y="244.0" />
+        <di:waypoint x="434" y="244.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="383" y="214" width="56" height="25" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_changes_empty" bpmnElement="F_changes_empty">
+        <di:waypoint x="363" y="269" />
+        <di:waypoint x="363" y="516" />
+        <di:waypoint x="1040" y="516" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="516" y="486" width="123" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_changes_pending" bpmnElement="F_changes_pending">
+        <di:waypoint x="363" y="219" />
+        <di:waypoint x="363" y="135" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_checked_changes" bpmnElement="F_checked_changes">
+        <di:waypoint x="1254" y="244.0" />
+        <di:waypoint x="1291" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_checked_remaining" bpmnElement="F_checked_remaining">
+        <di:waypoint x="1144" y="479" />
+        <di:waypoint x="1144" y="453" />
+        <di:waypoint x="1316" y="453" />
+        <di:waypoint x="1316" y="269" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_assess" bpmnElement="F_assess">
+        <di:waypoint x="1341" y="244.0" />
+        <di:waypoint x="1390" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_suspect" bpmnElement="F_suspect">
+        <di:waypoint x="1440" y="244.0" />
+        <di:waypoint x="1526" y="244.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1441" y="213" width="86" height="25" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_expand" bpmnElement="F_expand">
+        <di:waypoint x="1415" y="269" />
+        <di:waypoint x="1415" y="516" />
+        <di:waypoint x="1248" y="516" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1245" y="524" width="168" height="25" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_result_pending" bpmnElement="F_result_pending">
+        <di:waypoint x="1428" y="256" />
+        <di:waypoint x="1474" y="256" />
+        <di:waypoint x="1474" y="563" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_authorize" bpmnElement="F_authorize">
+        <di:waypoint x="1684" y="244.0" />
+        <di:waypoint x="1730" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_authorized" bpmnElement="F_authorized">
+        <di:waypoint x="1780" y="244.0" />
+        <di:waypoint x="1859" y="244.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1760" y="211" width="120" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_auth_pending" bpmnElement="F_auth_pending">
+        <di:waypoint x="1755" y="269" />
+        <di:waypoint x="1755" y="453" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_retest" bpmnElement="F_retest">
+        <di:waypoint x="2013" y="244.0" />
+        <di:waypoint x="2069" y="244.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_recovered" bpmnElement="F_recovered">
+        <di:waypoint x="2119" y="244.0" />
+        <di:waypoint x="2235" y="244.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2114" y="213" width="126" height="27" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_F_retest_pending" bpmnElement="F_retest_pending">
+        <di:waypoint x="2094" y="269" />
+        <di:waypoint x="2094" y="453" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

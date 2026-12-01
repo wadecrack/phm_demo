@@ -1,0 +1,221 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_PHM_001" targetNamespace="urn:graduate-project:phm:workflow:1" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/" exporter="PHM Graduate Demo" exporterVersion="0.1.0">
+  <bpmn:process id="Process_PHM_001" name="PHM-001 直流母线绝缘下降：覆盖全部变更馈线" isExecutable="false">
+    <bpmn:documentation>合成演示预案。流程节点来自 requests.jsonl；自动排查展开为 evaluation.jsonl 中一条参考任务图，资料编号 PHM-001。</bpmn:documentation>
+    <bpmn:startEvent id="N1" name="母线对地绝缘低告警">
+      <bpmn:outgoing>Flow_N1_N2</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="N2" name="确认系统状态及变更对象">
+      <bpmn:documentation>人工提交字段：changed_components、change_notes</bpmn:documentation>
+      <bpmn:incoming>Flow_N1_N2</bpmn:incoming>
+      <bpmn:outgoing>Flow_N2_N3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:subProcess id="N3" name="检查变更支路绝缘">
+      <bpmn:documentation>按人工变更清单查完全部馈线，统一单位，交付各支路读数、最低值及对应支路。
+变更支路覆盖与绝缘判定（synthetic:demo-rulebook/DC-3.2）：按清单逐条核查，不能以母线告警值替代支路读数。取每条支路最新有效读数，将 kΩ 换算为 MΩ 后比较。低于演示阈值的支路需要人工复核。接口模块二允许使用关联馈线测点作支路级证据。</bpmn:documentation>
+      <bpmn:incoming>Flow_N2_N3</bpmn:incoming>
+      <bpmn:outgoing>Flow_N3_N4</bpmn:outgoing>
+      <bpmn:startEvent id="Auto_start">
+        <bpmn:outgoing>Flow_Auto_start_Auto_split_1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:parallelGateway id="Auto_split_1" gatewayDirection="Diverging">
+        <bpmn:incoming>Flow_Auto_start_Auto_split_1</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_split_1_Auto_f03</bpmn:outgoing>
+        <bpmn:outgoing>Flow_Auto_split_1_Auto_f04</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:sequenceFlow id="Flow_Auto_start_Auto_split_1" sourceRef="Auto_start" targetRef="Auto_split_1" />
+      <bpmn:serviceTask id="Auto_f03" name="读取馈线 3 支路绝缘数据">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_insulation，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/feeder_03"}, "window": {"request_pointer": "/execution_context/windows/current"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_split_1_Auto_f03</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_f03_Auto_join_1</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_split_1_Auto_f03" sourceRef="Auto_split_1" targetRef="Auto_f03" />
+      <bpmn:serviceTask id="Auto_f04" name="读取馈线 4 支路绝缘数据">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_insulation，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/feeder_04"}, "window": {"request_pointer": "/execution_context/windows/current"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_split_1_Auto_f04</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_f04_Auto_join_1</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_split_1_Auto_f04" sourceRef="Auto_split_1" targetRef="Auto_f04" />
+      <bpmn:parallelGateway id="Auto_join_1" gatewayDirection="Converging">
+        <bpmn:incoming>Flow_Auto_f03_Auto_join_1</bpmn:incoming>
+        <bpmn:incoming>Flow_Auto_f04_Auto_join_1</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_join_1_Auto_compare</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:sequenceFlow id="Flow_Auto_f03_Auto_join_1" sourceRef="Auto_f03" targetRef="Auto_join_1" />
+      <bpmn:sequenceFlow id="Flow_Auto_f04_Auto_join_1" sourceRef="Auto_f04" targetRef="Auto_join_1" />
+      <bpmn:businessRuleTask id="Auto_compare" name="统一绝缘单位并查找最低支路">
+        <bpmn:documentation>按清单核对覆盖范围，取每路最新读数并比较阈值。
+动作 act.compare_insulation，角色 role.diagnosis。
+参数绑定：{"feeder_03": {"node_id": "f03", "port": "evidence"}, "feeder_04": {"node_id": "f04", "port": "evidence"}, "required_components": {"request_pointer": "/execution_context/previous_results/0/data/changed_components"}, "rule": {"request_pointer": "/business_context/rules/r.insulation"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_join_1_Auto_compare</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_compare_Auto_review</bpmn:outgoing>
+      </bpmn:businessRuleTask>
+      <bpmn:sequenceFlow id="Flow_Auto_join_1_Auto_compare" sourceRef="Auto_join_1" targetRef="Auto_compare" />
+      <bpmn:serviceTask id="Auto_review" name="审核自动节点交付">
+        <bpmn:documentation>校验结果字段、单位和证据引用。发现证据缺口时保留缺项。
+动作 act.review，角色 role.lead。
+参数绑定：{"analysis": {"node_id": "compare", "port": "analysis"}, "result_schema": {"request_pointer": "/goal/result_schema"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_compare_Auto_review</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_review_Auto_end</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_compare_Auto_review" sourceRef="Auto_compare" targetRef="Auto_review" />
+      <bpmn:endEvent id="Auto_end">
+        <bpmn:incoming>Flow_Auto_review_Auto_end</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_Auto_review_Auto_end" sourceRef="Auto_review" targetRef="Auto_end" />
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="N4" gatewayDirection="Diverging" default="Flow_review" name="按证据状态分流">
+      <bpmn:documentation>完整规划且节点结论为正常时直接记录。部分可规划、规划阻断、异常、冲突或缺证据均交人工复核。</bpmn:documentation>
+      <bpmn:incoming>Flow_N3_N4</bpmn:incoming>
+      <bpmn:outgoing>Flow_normal</bpmn:outgoing>
+      <bpmn:outgoing>Flow_review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="N5" name="复核异常支路及取证记录">
+      <bpmn:incoming>Flow_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_N5_N6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="N6" name="记录节点结果">
+      <bpmn:incoming>Flow_normal</bpmn:incoming>
+      <bpmn:incoming>Flow_N5_N6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_N1_N2" sourceRef="N1" targetRef="N2" />
+    <bpmn:sequenceFlow id="Flow_N2_N3" sourceRef="N2" targetRef="N3" />
+    <bpmn:sequenceFlow id="Flow_N3_N4" sourceRef="N3" targetRef="N4" />
+    <bpmn:sequenceFlow id="Flow_normal" sourceRef="N4" targetRef="N6" name="完整且正常">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">plan_status = "complete" and assessment = "normal"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_review" sourceRef="N4" targetRef="N5" name="其余情况转人工" />
+    <bpmn:sequenceFlow id="Flow_N5_N6" sourceRef="N5" targetRef="N6" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_PHM_001" name="PHM-001 直流母线绝缘下降：覆盖全部变更馈线">
+    <bpmndi:BPMNPlane id="Plane_PHM_001" bpmnElement="Process_PHM_001">
+      <bpmndi:BPMNShape id="Shape_N1" bpmnElement="N1">
+        <dc:Bounds x="98" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="33" y="253" width="166" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N2" bpmnElement="N2">
+        <dc:Bounds x="192" y="191" width="171" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N3" bpmnElement="N3" isExpanded="true">
+        <dc:Bounds x="421" y="37" width="944" height="382" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N4" bpmnElement="N4" isMarkerVisible="true">
+        <dc:Bounds x="1444" y="203" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1390" y="173" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N5" bpmnElement="N5">
+        <dc:Bounds x="1549" y="341" width="182" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N6" bpmnElement="N6">
+        <dc:Bounds x="1799" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1739" y="179" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_start" bpmnElement="Auto_start">
+        <dc:Bounds x="446" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_split_1" bpmnElement="Auto_split_1">
+        <dc:Bounds x="505" y="208" width="40" height="40" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_f03" bpmnElement="Auto_f03">
+        <dc:Bounds x="573" y="136" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_f04" bpmnElement="Auto_f04">
+        <dc:Bounds x="573" y="250" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_join_1" bpmnElement="Auto_join_1">
+        <dc:Bounds x="775" y="208" width="40" height="40" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_compare" bpmnElement="Auto_compare">
+        <dc:Bounds x="863" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_review" bpmnElement="Auto_review">
+        <dc:Bounds x="1085" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_end" bpmnElement="Auto_end">
+        <dc:Bounds x="1312" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_N1_N2" bpmnElement="Flow_N1_N2">
+        <di:waypoint x="134" y="228.0" />
+        <di:waypoint x="192" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N2_N3" bpmnElement="Flow_N2_N3">
+        <di:waypoint x="363" y="228.0" />
+        <di:waypoint x="421" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N3_N4" bpmnElement="Flow_N3_N4">
+        <di:waypoint x="1365" y="228.0" />
+        <di:waypoint x="1444" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_normal" bpmnElement="Flow_normal">
+        <di:waypoint x="1494" y="228.0" />
+        <di:waypoint x="1799" y="228.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1611" y="202" width="108" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_review" bpmnElement="Flow_review">
+        <di:waypoint x="1469" y="253" />
+        <di:waypoint x="1469" y="378" />
+        <di:waypoint x="1549" y="378" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1338" y="307" width="129" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N5_N6" bpmnElement="Flow_N5_N6">
+        <di:waypoint x="1731" y="378" />
+        <di:waypoint x="1817" y="378" />
+        <di:waypoint x="1817" y="246" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_start_Auto_split_1" bpmnElement="Flow_Auto_start_Auto_split_1">
+        <di:waypoint x="476" y="228.0" />
+        <di:waypoint x="505" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_split_1_Auto_f03" bpmnElement="Flow_Auto_split_1_Auto_f03">
+        <di:waypoint x="545" y="228.0" />
+        <di:waypoint x="559.0" y="228.0" />
+        <di:waypoint x="559.0" y="171.0" />
+        <di:waypoint x="573" y="171.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_split_1_Auto_f04" bpmnElement="Flow_Auto_split_1_Auto_f04">
+        <di:waypoint x="545" y="228.0" />
+        <di:waypoint x="559.0" y="228.0" />
+        <di:waypoint x="559.0" y="285.0" />
+        <di:waypoint x="573" y="285.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_f03_Auto_join_1" bpmnElement="Flow_Auto_f03_Auto_join_1">
+        <di:waypoint x="742" y="171.0" />
+        <di:waypoint x="758.5" y="171.0" />
+        <di:waypoint x="758.5" y="228.0" />
+        <di:waypoint x="775" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_f04_Auto_join_1" bpmnElement="Flow_Auto_f04_Auto_join_1">
+        <di:waypoint x="742" y="285.0" />
+        <di:waypoint x="758.5" y="285.0" />
+        <di:waypoint x="758.5" y="228.0" />
+        <di:waypoint x="775" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_join_1_Auto_compare" bpmnElement="Flow_Auto_join_1_Auto_compare">
+        <di:waypoint x="815" y="228.0" />
+        <di:waypoint x="863" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_compare_Auto_review" bpmnElement="Flow_Auto_compare_Auto_review">
+        <di:waypoint x="1032" y="228.0" />
+        <di:waypoint x="1085" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_review_Auto_end" bpmnElement="Flow_Auto_review_Auto_end">
+        <di:waypoint x="1254" y="228.0" />
+        <di:waypoint x="1312" y="228.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

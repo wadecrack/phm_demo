@@ -1,0 +1,197 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_PHM_004" targetNamespace="urn:graduate-project:phm:workflow:1" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/" exporter="PHM Graduate Demo" exporterVersion="0.1.0">
+  <bpmn:process id="Process_PHM_004" name="PHM-004 减速箱啮合异常：转速驱动频谱筛选" isExecutable="false">
+    <bpmn:documentation>合成演示预案。流程节点来自 requests.jsonl；自动排查展开为 evaluation.jsonl 中一条参考任务图，资料编号 PHM-004。</bpmn:documentation>
+    <bpmn:startEvent id="N1" name="减速箱频带能量告警">
+      <bpmn:outgoing>Flow_N1_N2</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="N2" name="确认异常齿轮级">
+      <bpmn:documentation>人工提交字段：stage_id、operating_mode</bpmn:documentation>
+      <bpmn:incoming>Flow_N1_N2</bpmn:incoming>
+      <bpmn:outgoing>Flow_N2_N3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:subProcess id="N3" name="核对啮合阶次和异常峰">
+      <bpmn:documentation>先从运行历史确定检索频谱的转速范围，再比较实测主峰与预测啮合频率及基线。
+按实测转速确认啮合峰（synthetic:demo-rulebook/GEAR-5.1）：以时窗内最新有效转速计算轴频，乘主动轮齿数得到啮合频率。选取实测稳态转速前后 30 rpm 的振动谱。只有峰频与啮合预测匹配且较同档基线升高时，才报告啮合异常线索。</bpmn:documentation>
+      <bpmn:incoming>Flow_N2_N3</bpmn:incoming>
+      <bpmn:outgoing>Flow_N3_N4</bpmn:outgoing>
+      <bpmn:startEvent id="Auto_start">
+        <bpmn:outgoing>Flow_Auto_start_Auto_speed</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="Auto_speed" name="查询输入轴实测转速">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_input_speed，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/speed"}, "window": {"request_pointer": "/execution_context/windows/current"}, "mode": {"request_pointer": "/execution_context/previous_results/0/data/operating_mode"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_start_Auto_speed</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_speed_Auto_speed_band</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_start_Auto_speed" sourceRef="Auto_start" targetRef="Auto_speed" />
+      <bpmn:businessRuleTask id="Auto_speed_band" name="生成频谱检索转速区间">
+        <bpmn:documentation>用最新稳态转速与规则窗口生成检索参数。
+动作 act.derive_speed_band，角色 role.diagnosis。
+参数绑定：{"speed": {"node_id": "speed", "port": "evidence"}, "mode": {"request_pointer": "/execution_context/previous_results/0/data/operating_mode"}, "rule": {"request_pointer": "/business_context/rules/r.mesh_order"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_speed_Auto_speed_band</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_speed_band_Auto_spectrum</bpmn:outgoing>
+      </bpmn:businessRuleTask>
+      <bpmn:sequenceFlow id="Flow_Auto_speed_Auto_speed_band" sourceRef="Auto_speed" targetRef="Auto_speed_band" />
+      <bpmn:serviceTask id="Auto_spectrum" name="按实测转速区间查询频谱">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_gear_spectrum，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/spectrum"}, "window": {"request_pointer": "/execution_context/windows/current"}, "speed_band": {"node_id": "speed_band", "port": "speed_band"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_speed_band_Auto_spectrum</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_spectrum_Auto_mesh</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_speed_band_Auto_spectrum" sourceRef="Auto_speed_band" targetRef="Auto_spectrum" />
+      <bpmn:businessRuleTask id="Auto_mesh" name="计算啮合频率并比较频谱峰">
+        <bpmn:documentation>将转速换算为轴频后乘齿数，校验峰频偏差与幅值倍率。
+动作 act.assess_mesh_peak，角色 role.diagnosis。
+参数绑定：{"speed": {"node_id": "speed", "port": "evidence"}, "spectrum": {"node_id": "spectrum", "port": "evidence"}, "pinion_teeth": {"request_pointer": "/business_context/asset/attributes/pinion_teeth"}, "stage": {"request_pointer": "/execution_context/previous_results/0/data/stage_id"}, "rule": {"request_pointer": "/business_context/rules/r.mesh_order"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_spectrum_Auto_mesh</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_mesh_Auto_review</bpmn:outgoing>
+      </bpmn:businessRuleTask>
+      <bpmn:sequenceFlow id="Flow_Auto_spectrum_Auto_mesh" sourceRef="Auto_spectrum" targetRef="Auto_mesh" />
+      <bpmn:serviceTask id="Auto_review" name="审核自动节点交付">
+        <bpmn:documentation>校验结果字段、单位和证据引用。发现证据缺口时保留缺项。
+动作 act.review，角色 role.lead。
+参数绑定：{"analysis": {"node_id": "mesh", "port": "analysis"}, "result_schema": {"request_pointer": "/goal/result_schema"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_mesh_Auto_review</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_review_Auto_end</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_mesh_Auto_review" sourceRef="Auto_mesh" targetRef="Auto_review" />
+      <bpmn:endEvent id="Auto_end">
+        <bpmn:incoming>Flow_Auto_review_Auto_end</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_Auto_review_Auto_end" sourceRef="Auto_review" targetRef="Auto_end" />
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="N4" gatewayDirection="Diverging" default="Flow_review" name="按证据状态分流">
+      <bpmn:documentation>完整规划且节点结论为正常时直接记录。部分可规划、规划阻断、异常、冲突或缺证据均交人工复核。</bpmn:documentation>
+      <bpmn:incoming>Flow_N3_N4</bpmn:incoming>
+      <bpmn:outgoing>Flow_normal</bpmn:outgoing>
+      <bpmn:outgoing>Flow_review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="N5" name="复核输入级啮合异常线索">
+      <bpmn:incoming>Flow_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_N5_N6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="N6" name="记录节点结果">
+      <bpmn:incoming>Flow_normal</bpmn:incoming>
+      <bpmn:incoming>Flow_N5_N6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_N1_N2" sourceRef="N1" targetRef="N2" />
+    <bpmn:sequenceFlow id="Flow_N2_N3" sourceRef="N2" targetRef="N3" />
+    <bpmn:sequenceFlow id="Flow_N3_N4" sourceRef="N3" targetRef="N4" />
+    <bpmn:sequenceFlow id="Flow_normal" sourceRef="N4" targetRef="N6" name="完整且正常">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">plan_status = "complete" and assessment = "normal"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_review" sourceRef="N4" targetRef="N5" name="其余情况转人工" />
+    <bpmn:sequenceFlow id="Flow_N5_N6" sourceRef="N5" targetRef="N6" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_PHM_004" name="PHM-004 减速箱啮合异常：转速驱动频谱筛选">
+    <bpmndi:BPMNPlane id="Plane_PHM_004" bpmnElement="Process_PHM_004">
+      <bpmndi:BPMNShape id="Shape_N1" bpmnElement="N1">
+        <dc:Bounds x="98" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="33" y="253" width="166" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N2" bpmnElement="N2">
+        <dc:Bounds x="192" y="191" width="171" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N3" bpmnElement="N3" isExpanded="true">
+        <dc:Bounds x="421" y="37" width="1252" height="382" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N4" bpmnElement="N4" isMarkerVisible="true">
+        <dc:Bounds x="1752" y="203" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1698" y="173" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N5" bpmnElement="N5">
+        <dc:Bounds x="1857" y="341" width="182" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N6" bpmnElement="N6">
+        <dc:Bounds x="2107" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="2047" y="179" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_start" bpmnElement="Auto_start">
+        <dc:Bounds x="446" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_speed" bpmnElement="Auto_speed">
+        <dc:Bounds x="505" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_speed_band" bpmnElement="Auto_speed_band">
+        <dc:Bounds x="727" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_spectrum" bpmnElement="Auto_spectrum">
+        <dc:Bounds x="949" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_mesh" bpmnElement="Auto_mesh">
+        <dc:Bounds x="1171" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_review" bpmnElement="Auto_review">
+        <dc:Bounds x="1393" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_end" bpmnElement="Auto_end">
+        <dc:Bounds x="1620" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_N1_N2" bpmnElement="Flow_N1_N2">
+        <di:waypoint x="134" y="228.0" />
+        <di:waypoint x="192" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N2_N3" bpmnElement="Flow_N2_N3">
+        <di:waypoint x="363" y="228.0" />
+        <di:waypoint x="421" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N3_N4" bpmnElement="Flow_N3_N4">
+        <di:waypoint x="1673" y="228.0" />
+        <di:waypoint x="1752" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_normal" bpmnElement="Flow_normal">
+        <di:waypoint x="1802" y="228.0" />
+        <di:waypoint x="2107" y="228.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1919" y="202" width="108" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_review" bpmnElement="Flow_review">
+        <di:waypoint x="1777" y="253" />
+        <di:waypoint x="1777" y="378" />
+        <di:waypoint x="1857" y="378" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1646" y="307" width="129" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N5_N6" bpmnElement="Flow_N5_N6">
+        <di:waypoint x="2039" y="378" />
+        <di:waypoint x="2125" y="378" />
+        <di:waypoint x="2125" y="246" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_start_Auto_speed" bpmnElement="Flow_Auto_start_Auto_speed">
+        <di:waypoint x="476" y="228.0" />
+        <di:waypoint x="505" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_speed_Auto_speed_band" bpmnElement="Flow_Auto_speed_Auto_speed_band">
+        <di:waypoint x="674" y="228.0" />
+        <di:waypoint x="727" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_speed_band_Auto_spectrum" bpmnElement="Flow_Auto_speed_band_Auto_spectrum">
+        <di:waypoint x="896" y="228.0" />
+        <di:waypoint x="949" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_spectrum_Auto_mesh" bpmnElement="Flow_Auto_spectrum_Auto_mesh">
+        <di:waypoint x="1118" y="228.0" />
+        <di:waypoint x="1171" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_mesh_Auto_review" bpmnElement="Flow_Auto_mesh_Auto_review">
+        <di:waypoint x="1340" y="228.0" />
+        <di:waypoint x="1393" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_review_Auto_end" bpmnElement="Flow_Auto_review_Auto_end">
+        <di:waypoint x="1562" y="228.0" />
+        <di:waypoint x="1620" y="228.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

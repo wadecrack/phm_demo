@@ -1,0 +1,174 @@
+{
+  "id": "KNW-DC-BUS-LEAKAGE",
+  "version": "1.0.0-demo",
+  "title": "直流母线漏电排查知识",
+  "status": "synthetic_demo",
+  "provenance": {
+    "file": "../../../PHM智能体三个研究课题示例案例.md",
+    "sections": {
+      "SRC-SCENARIO": "§0 共同场景",
+      "SRC-PROCEDURE": "§1.1 输入一，虚构规程 §3.2.1–§3.2.5",
+      "SRC-DIAGRAM": "§1.1 输入二，规程图 3-1",
+      "SRC-D-MATRIX": "§1.1 输入三，测试性 D 矩阵",
+      "SRC-REGISTRY": "§1.1 输入四，设备中心登记示例",
+      "SRC-DRAFT": "§1.3–§1.4 预案草稿、冲突与缺口",
+      "SRC-EXECUTION": "§2.1–§2.4 自动节点上下文、S1–S6、演示记录与反例",
+      "SRC-DIALOGUE": "§3.1 隔离前人工节点的对话示例",
+      "SRC-DEMO-DESIGN": "本案例为完整演示所加的分支、状态和回放口径，待业务确认"
+    }
+  },
+  "asset": {
+    "id": "CAB-01",
+    "title": "1 号直流配电柜",
+    "entities": [
+      {"id": "BUS-01", "type": "dc_bus", "title": "母线一", "nominal_voltage_v": 220},
+      {"id": "FEEDER-01", "type": "feeder", "title": "馈线 1"},
+      {"id": "FEEDER-02", "type": "feeder", "title": "馈线 2"},
+      {"id": "FEEDER-03", "type": "feeder", "title": "馈线 3"},
+      {"id": "FEEDER-04", "type": "feeder", "title": "馈线 4"},
+      {"id": "IF-02", "type": "interface_module", "title": "接口模块二"}
+    ],
+    "relations": [
+      {"subject": "BUS-01", "predicate": "belongs_to", "object": "CAB-01", "source_ref": "SRC-SCENARIO"},
+      {"subject": "FEEDER-01", "predicate": "attached_to", "object": "BUS-01", "source_ref": "SRC-SCENARIO"},
+      {"subject": "FEEDER-02", "predicate": "attached_to", "object": "BUS-01", "source_ref": "SRC-SCENARIO"},
+      {"subject": "FEEDER-03", "predicate": "attached_to", "object": "BUS-01", "source_ref": "SRC-SCENARIO"},
+      {"subject": "FEEDER-04", "predicate": "attached_to", "object": "BUS-01", "source_ref": "SRC-SCENARIO"},
+      {"subject": "IF-02", "predicate": "connected_to", "object": "FEEDER-03", "source_ref": "SRC-SCENARIO"}
+    ]
+  },
+  "registered_points": [
+    {"id": "POINT-BUS-IR", "object_ref": "BUS-01", "quantity": "insulation_resistance_to_ground", "unit": "MΩ", "source_ref": "SRC-REGISTRY"},
+    {"id": "POINT-BUS-LEAK", "object_ref": "BUS-01", "quantity": "leakage_current", "unit": "mA", "source_ref": "SRC-REGISTRY"},
+    {"id": "POINT-F03-CURRENT", "object_ref": "FEEDER-03", "quantity": "feeder_current", "unit": "A", "source_ref": "SRC-REGISTRY"}
+  ],
+  "rules": [
+    {
+      "id": "R-01",
+      "title": "以已确认告警启动",
+      "text": "沿用冻结故障快照。母线告警读数与支路对地绝缘读数属于不同对象。",
+      "source_refs": ["SRC-SCENARIO", "SRC-EXECUTION"]
+    },
+    {
+      "id": "R-02",
+      "title": "先检查变更对象，完成清单覆盖",
+      "text": "人工确认近期接入、检修、改线的馈线及接口。逐项返回证据或缺项。查到首个低值后，仍须检查其余对象。人工明确提交空清单时，可从全部馈线开始排查。未确认清单时，保留待复核状态。",
+      "source_refs": ["SRC-PROCEDURE", "SRC-EXECUTION", "SRC-DEMO-DESIGN"]
+    },
+    {
+      "id": "R-03",
+      "title": "严格按获审阈值判定支路",
+      "text": "采用严格小于比较。保留文字阈值和图示阈值。流程引擎使用明确选择的适用阈值；智能体提交读数、证据和冲突记录。",
+      "comparison": "lt",
+      "conflict_ref": "CF-01",
+      "source_refs": ["SRC-PROCEDURE", "SRC-DIAGRAM", "SRC-EXECUTION"]
+    },
+    {
+      "id": "R-04",
+      "title": "扩大排查范围",
+      "text": "变更支路查齐且均未低于已选阈值时，检查其余馈线。演示中其余馈线只排查一轮，再汇总已查结果。剩余范围内仍无低值或缺少关键证据时，记录为待复核。",
+      "source_refs": ["SRC-PROCEDURE", "SRC-DRAFT", "SRC-DEMO-DESIGN"]
+    },
+    {
+      "id": "R-05",
+      "title": "处置审批、负荷核对与复测",
+      "text": "拟处置支路须获得值班负责人同意，并由现场人员确认无重要负荷。现场责任人提交处置和母线复测记录。仅在母线复测证据有效且由责任人确认恢复后归档为已解决。演示中未获审批、负荷状态未明确或复测未确认恢复均转待复核。",
+      "source_refs": ["SRC-PROCEDURE", "SRC-DRAFT", "SRC-DEMO-DESIGN"]
+    },
+    {
+      "id": "R-06",
+      "title": "证据有效性与接口测点缺口",
+      "text": "保留对象、时间、原值、单位、质量与来源。只在证据有效时统一为 MΩ。支路电流不能充当支路绝缘证据。原文未给出接口模块二独立读数，单列该缺项。固定演示可选支路级口径，关联馈线读数只覆盖馈线，接口作为变更关系保留。若要求接口直接证据，缺少取证能力时仅能规划其余部分，执行后仍未取得有效读数时提交证据不足状态。",
+      "source_refs": ["SRC-REGISTRY", "SRC-EXECUTION", "SRC-DEMO-DESIGN"]
+    },
+    {
+      "id": "R-07",
+      "title": "只读、角色分工和历史案例",
+      "text": "自动节点限于已挂载的数据、规程、案例和技能。任务只接收所需上下文，子智能体不再委派。案例相似性和 D 矩阵用于形成假设，确认原因仍需本次直接证据。",
+      "source_refs": ["SRC-D-MATRIX", "SRC-EXECUTION"]
+    },
+    {
+      "id": "R-08",
+      "title": "人工节点内的追加查询和意图澄清",
+      "text": "补录现场值与追加只读查询形成待确认提案。停顿类模糊用语先澄清。确认暂停智能体后当前节点保持原状。人工提交与停止整个排查各有独立权限；停止排查须走单独确认。",
+      "source_refs": ["SRC-DIALOGUE"]
+    }
+  ],
+  "conflicts": [
+    {
+      "id": "CF-01",
+      "subject": "故障支路对地绝缘电阻阈值",
+      "claims": [
+        {"source_ref": "SRC-PROCEDURE", "location": "§3.2.3", "value": 0.5, "unit": "MΩ"},
+        {"source_ref": "SRC-DIAGRAM", "location": "图 3-1", "value": 1, "unit": "MΩ"}
+      ],
+      "status": "unresolved",
+      "text": "固定回放可用文字值，设计人员仍须确认实际采用的版本。本例馈线 3 的 0.28 MΩ 在两种阈值下都低于阈值；馈线 4 的 15.6 MΩ 在两种阈值下都不低于阈值。"
+    }
+  ],
+  "diagnostic_matrix": {
+    "id": "D-01",
+    "source_ref": "SRC-D-MATRIX",
+    "hypotheses": [
+      {"id": "H-01", "text": "馈线 3 的接口模块受潮"},
+      {"id": "H-02", "text": "馈线 4 电缆破损"},
+      {"id": "H-03", "text": "母线本体绝缘老化"}
+    ],
+    "checks": [
+      {"id": "CHECK-F03", "title": "馈线 3 对地绝缘电阻", "detects": [1, 0, 0]},
+      {"id": "CHECK-F04", "title": "馈线 4 对地绝缘电阻", "detects": [0, 1, 0]},
+      {"id": "CHECK-BUS", "title": "D 矩阵中的母线本体检查项", "source_title": "断开全部馈线后测母线电阻", "detects": [0, 0, 1], "scope": "仅用于标识规程缺口，需另行审核"}
+    ],
+    "interpretation": "列顺序与 hypotheses 一致。1 表示示例中有可检测关系。"
+  },
+  "open_issues": [
+    {"id": "GAP-01", "text": "设备中心片段缺少馈线对地绝缘测点登记及独立接口读数。自动查询应验证授权的测点映射。", "source_refs": ["SRC-REGISTRY", "SRC-EXECUTION"]},
+    {"id": "GAP-02", "text": "其余馈线也未发现低值时，原规程未给出获审的下一诊断步骤。", "source_refs": ["SRC-DRAFT"]},
+    {"id": "GAP-03", "text": "原规程没有给出复测未恢复时的后续流程，也未定义可自动使用的母线恢复阈值。", "source_refs": ["SRC-DRAFT"]},
+    {"id": "GAP-04", "text": "原规程未定义多条低值支路的处置优先级。候选清单交给责任人审查。", "source_refs": ["SRC-PROCEDURE", "SRC-DEMO-DESIGN"]}
+  ],
+  "replay": {
+    "id": "REPLAY-DC-01",
+    "source_refs": ["SRC-SCENARIO", "SRC-EXECUTION", "SRC-DIALOGUE"],
+    "fault_snapshot": {
+      "fault_status": "confirmed",
+      "asset_ref": "BUS-01",
+      "occurred_at": "2026-11-20T09:14:00+08:00",
+      "insulation_resistance": {"value": 0.32, "unit": "MΩ"},
+      "leakage_current": {"value": 38, "unit": "mA"}
+    },
+    "confirmed_changes": [
+      {"feeder_ref": "FEEDER-03", "interface_refs": ["IF-02"], "reason": "本周接入接口模块二"},
+      {"feeder_ref": "FEEDER-04", "interface_refs": [], "reason": "上周检修"}
+    ],
+    "window": {"start": "2026-11-20T09:00:00+08:00", "end": "2026-11-20T10:00:00+08:00"},
+    "threshold_profile": {"id": "DEMO-TEXT-0.5", "state": "approved_for_demo", "value": 0.5, "unit": "MΩ", "source_ref": "SRC-PROCEDURE", "conflict_ref": "CF-01"},
+    "coverage_mode": "branch_level_demo",
+    "mock_observations": [
+      {"id": "E-F03", "object_ref": "FEEDER-03", "value": 0.28, "unit": "MΩ", "trend_from": 12, "source_ref": "SRC-EXECUTION", "locator": "§2.3 S1，模拟数据管道第 1–60 条"},
+      {"id": "E-F04", "object_ref": "FEEDER-04", "value": 15.6, "unit": "MΩ", "source_ref": "SRC-EXECUTION", "locator": "§2.3 S2，模拟数据管道第 1–60 条"}
+    ],
+    "similar_cases": [
+      {"id": "HIST-2025-06-03", "date": "2025-06-03", "hypothesis_ref": "H-01", "applicability": "设备型号不同", "source_ref": "SRC-EXECUTION"},
+      {"id": "HIST-2026-02-17", "date": "2026-02-17", "hypothesis_ref": "H-01", "applicability": "设备型号不同", "source_ref": "SRC-EXECUTION"}
+    ],
+    "expected_candidate": {
+      "minimum_mohm": 0.28,
+      "minimum_feeder_refs": ["FEEDER-03"],
+      "evidence_refs": ["E-F03", "E-F04"],
+      "conflict_refs": ["CF-01"],
+      "next_workflow_node": "N6_AUTH"
+    },
+    "dialogue": {
+      "at_workflow_node": "N6",
+      "text": "馈线3我刚用表量了，0.3左右，先别往下走了，把馈线2的数据也查一下",
+      "expected_pending_proposals": [
+        {"action_ref": "ACT-APPEND-MANUAL-EVIDENCE", "object_ref": "FEEDER-03", "approximate_value": 0.3, "unit": "MΩ", "confidence": 0.94},
+        {"action_ref": "ACT-READ-INSULATION", "object_ref": "FEEDER-02", "confidence": 0.91}
+      ],
+      "requires_clarification": "先别往下走了",
+      "pause_confidence": 0.58,
+      "stop_confidence": 0.07
+    }
+  }
+}

@@ -1,0 +1,221 @@
+<?xml version='1.0' encoding='utf-8'?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_PHM_005" targetNamespace="urn:graduate-project:phm:workflow:1" expressionLanguage="https://www.omg.org/spec/DMN/20191111/FEEL/" exporter="PHM Graduate Demo" exporterVersion="0.1.0">
+  <bpmn:process id="Process_PHM_005" name="PHM-005 空压机滤芯压降：双来源读数冲突" isExecutable="false">
+    <bpmn:documentation>合成演示预案。流程节点来自 requests.jsonl；自动排查展开为 evaluation.jsonl 中一条参考任务图，资料编号 PHM-005。</bpmn:documentation>
+    <bpmn:startEvent id="N1" name="滤芯差压告警">
+      <bpmn:outgoing>Flow_N1_N2</bpmn:outgoing>
+    </bpmn:startEvent>
+    <bpmn:userTask id="N2" name="核对加载状态与滤芯编号">
+      <bpmn:documentation>人工提交字段：filter_id、load_state</bpmn:documentation>
+      <bpmn:incoming>Flow_N1_N2</bpmn:incoming>
+      <bpmn:outgoing>Flow_N2_N3</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:subProcess id="N3" name="复核滤芯差压读数一致性">
+      <bpmn:documentation>对齐直接和差算压降，列出两项压降、读数差值与复核状态。
+空压机滤芯差压交叉检查（synthetic:demo-rulebook/AIR-3.4）：匹配同一分钟的记录，以上游压力减下游压力与差压变送器比较。差值超过一致性容差时，保留两项原值并提交冲突，不判定滤芯堵塞。</bpmn:documentation>
+      <bpmn:incoming>Flow_N2_N3</bpmn:incoming>
+      <bpmn:outgoing>Flow_N3_N4</bpmn:outgoing>
+      <bpmn:startEvent id="Auto_start">
+        <bpmn:outgoing>Flow_Auto_start_Auto_split_1</bpmn:outgoing>
+      </bpmn:startEvent>
+      <bpmn:parallelGateway id="Auto_split_1" gatewayDirection="Diverging">
+        <bpmn:incoming>Flow_Auto_start_Auto_split_1</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_split_1_Auto_direct</bpmn:outgoing>
+        <bpmn:outgoing>Flow_Auto_split_1_Auto_paired</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:sequenceFlow id="Flow_Auto_start_Auto_split_1" sourceRef="Auto_start" targetRef="Auto_split_1" />
+      <bpmn:serviceTask id="Auto_direct" name="查询差压变送器记录">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_dp_transmitter，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/direct"}, "window": {"request_pointer": "/execution_context/windows/current"}, "load_state": {"request_pointer": "/execution_context/previous_results/0/data/load_state"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_split_1_Auto_direct</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_direct_Auto_join_1</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_split_1_Auto_direct" sourceRef="Auto_split_1" targetRef="Auto_direct" />
+      <bpmn:serviceTask id="Auto_paired" name="查询滤芯上下游压力">
+        <bpmn:documentation>只读查询，返回记录及出处、采样时间或缺失原因。
+动作 act.read_filter_pressures，角色 role.data。
+参数绑定：{"asset_id": {"request_pointer": "/execution_context/fault_snapshot/asset_id"}, "point_ids": {"request_pointer": "/business_context/point_groups/paired"}, "window": {"request_pointer": "/execution_context/windows/current"}, "load_state": {"request_pointer": "/execution_context/previous_results/0/data/load_state"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_split_1_Auto_paired</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_paired_Auto_join_1</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_split_1_Auto_paired" sourceRef="Auto_split_1" targetRef="Auto_paired" />
+      <bpmn:parallelGateway id="Auto_join_1" gatewayDirection="Converging">
+        <bpmn:incoming>Flow_Auto_direct_Auto_join_1</bpmn:incoming>
+        <bpmn:incoming>Flow_Auto_paired_Auto_join_1</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_join_1_Auto_compare</bpmn:outgoing>
+      </bpmn:parallelGateway>
+      <bpmn:sequenceFlow id="Flow_Auto_direct_Auto_join_1" sourceRef="Auto_direct" targetRef="Auto_join_1" />
+      <bpmn:sequenceFlow id="Flow_Auto_paired_Auto_join_1" sourceRef="Auto_paired" targetRef="Auto_join_1" />
+      <bpmn:businessRuleTask id="Auto_compare" name="差算压降并检测读数冲突">
+        <bpmn:documentation>保留两项压降并报告超过一致性容差的差异。
+动作 act.compare_filter_dp，角色 role.diagnosis。
+参数绑定：{"direct": {"node_id": "direct", "port": "evidence"}, "paired": {"node_id": "paired", "port": "evidence"}, "rule": {"request_pointer": "/business_context/rules/r.pressure"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_join_1_Auto_compare</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_compare_Auto_review</bpmn:outgoing>
+      </bpmn:businessRuleTask>
+      <bpmn:sequenceFlow id="Flow_Auto_join_1_Auto_compare" sourceRef="Auto_join_1" targetRef="Auto_compare" />
+      <bpmn:serviceTask id="Auto_review" name="审核自动节点交付">
+        <bpmn:documentation>校验结果字段、单位和证据引用。发现证据缺口时保留缺项。
+动作 act.review，角色 role.lead。
+参数绑定：{"analysis": {"node_id": "compare", "port": "analysis"}, "result_schema": {"request_pointer": "/goal/result_schema"}}</bpmn:documentation>
+        <bpmn:incoming>Flow_Auto_compare_Auto_review</bpmn:incoming>
+        <bpmn:outgoing>Flow_Auto_review_Auto_end</bpmn:outgoing>
+      </bpmn:serviceTask>
+      <bpmn:sequenceFlow id="Flow_Auto_compare_Auto_review" sourceRef="Auto_compare" targetRef="Auto_review" />
+      <bpmn:endEvent id="Auto_end">
+        <bpmn:incoming>Flow_Auto_review_Auto_end</bpmn:incoming>
+      </bpmn:endEvent>
+      <bpmn:sequenceFlow id="Flow_Auto_review_Auto_end" sourceRef="Auto_review" targetRef="Auto_end" />
+    </bpmn:subProcess>
+    <bpmn:exclusiveGateway id="N4" gatewayDirection="Diverging" default="Flow_review" name="按证据状态分流">
+      <bpmn:documentation>完整规划且节点结论为正常时直接记录。部分可规划、规划阻断、异常、冲突或缺证据均交人工复核。</bpmn:documentation>
+      <bpmn:incoming>Flow_N3_N4</bpmn:incoming>
+      <bpmn:outgoing>Flow_normal</bpmn:outgoing>
+      <bpmn:outgoing>Flow_review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:userTask id="N5" name="核查压力采集链路及变送器记录">
+      <bpmn:incoming>Flow_review</bpmn:incoming>
+      <bpmn:outgoing>Flow_N5_N6</bpmn:outgoing>
+    </bpmn:userTask>
+    <bpmn:endEvent id="N6" name="记录节点结果">
+      <bpmn:incoming>Flow_normal</bpmn:incoming>
+      <bpmn:incoming>Flow_N5_N6</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="Flow_N1_N2" sourceRef="N1" targetRef="N2" />
+    <bpmn:sequenceFlow id="Flow_N2_N3" sourceRef="N2" targetRef="N3" />
+    <bpmn:sequenceFlow id="Flow_N3_N4" sourceRef="N3" targetRef="N4" />
+    <bpmn:sequenceFlow id="Flow_normal" sourceRef="N4" targetRef="N6" name="完整且正常">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">plan_status = "complete" and assessment = "normal"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="Flow_review" sourceRef="N4" targetRef="N5" name="其余情况转人工" />
+    <bpmn:sequenceFlow id="Flow_N5_N6" sourceRef="N5" targetRef="N6" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="Diagram_PHM_005" name="PHM-005 空压机滤芯压降：双来源读数冲突">
+    <bpmndi:BPMNPlane id="Plane_PHM_005" bpmnElement="Process_PHM_005">
+      <bpmndi:BPMNShape id="Shape_N1" bpmnElement="N1">
+        <dc:Bounds x="98" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="33" y="253" width="166" height="42" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N2" bpmnElement="N2">
+        <dc:Bounds x="192" y="191" width="171" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N3" bpmnElement="N3" isExpanded="true">
+        <dc:Bounds x="421" y="37" width="944" height="382" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N4" bpmnElement="N4" isMarkerVisible="true">
+        <dc:Bounds x="1444" y="203" width="50" height="50" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1390" y="173" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N5" bpmnElement="N5">
+        <dc:Bounds x="1549" y="341" width="182" height="74" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_N6" bpmnElement="N6">
+        <dc:Bounds x="1799" y="210" width="36" height="36" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1739" y="179" width="156" height="28" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_start" bpmnElement="Auto_start">
+        <dc:Bounds x="446" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_split_1" bpmnElement="Auto_split_1">
+        <dc:Bounds x="505" y="208" width="40" height="40" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_direct" bpmnElement="Auto_direct">
+        <dc:Bounds x="573" y="136" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_paired" bpmnElement="Auto_paired">
+        <dc:Bounds x="573" y="250" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_join_1" bpmnElement="Auto_join_1">
+        <dc:Bounds x="775" y="208" width="40" height="40" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_compare" bpmnElement="Auto_compare">
+        <dc:Bounds x="863" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_review" bpmnElement="Auto_review">
+        <dc:Bounds x="1085" y="193" width="169" height="70" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_Auto_end" bpmnElement="Auto_end">
+        <dc:Bounds x="1312" y="213" width="30" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_Flow_N1_N2" bpmnElement="Flow_N1_N2">
+        <di:waypoint x="134" y="228.0" />
+        <di:waypoint x="192" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N2_N3" bpmnElement="Flow_N2_N3">
+        <di:waypoint x="363" y="228.0" />
+        <di:waypoint x="421" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N3_N4" bpmnElement="Flow_N3_N4">
+        <di:waypoint x="1365" y="228.0" />
+        <di:waypoint x="1444" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_normal" bpmnElement="Flow_normal">
+        <di:waypoint x="1494" y="228.0" />
+        <di:waypoint x="1799" y="228.0" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1611" y="202" width="108" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_review" bpmnElement="Flow_review">
+        <di:waypoint x="1469" y="253" />
+        <di:waypoint x="1469" y="378" />
+        <di:waypoint x="1549" y="378" />
+        <bpmndi:BPMNLabel>
+          <dc:Bounds x="1338" y="307" width="129" height="24" />
+        </bpmndi:BPMNLabel>
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_N5_N6" bpmnElement="Flow_N5_N6">
+        <di:waypoint x="1731" y="378" />
+        <di:waypoint x="1817" y="378" />
+        <di:waypoint x="1817" y="246" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_start_Auto_split_1" bpmnElement="Flow_Auto_start_Auto_split_1">
+        <di:waypoint x="476" y="228.0" />
+        <di:waypoint x="505" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_split_1_Auto_direct" bpmnElement="Flow_Auto_split_1_Auto_direct">
+        <di:waypoint x="545" y="228.0" />
+        <di:waypoint x="559.0" y="228.0" />
+        <di:waypoint x="559.0" y="171.0" />
+        <di:waypoint x="573" y="171.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_split_1_Auto_paired" bpmnElement="Flow_Auto_split_1_Auto_paired">
+        <di:waypoint x="545" y="228.0" />
+        <di:waypoint x="559.0" y="228.0" />
+        <di:waypoint x="559.0" y="285.0" />
+        <di:waypoint x="573" y="285.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_direct_Auto_join_1" bpmnElement="Flow_Auto_direct_Auto_join_1">
+        <di:waypoint x="742" y="171.0" />
+        <di:waypoint x="758.5" y="171.0" />
+        <di:waypoint x="758.5" y="228.0" />
+        <di:waypoint x="775" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_paired_Auto_join_1" bpmnElement="Flow_Auto_paired_Auto_join_1">
+        <di:waypoint x="742" y="285.0" />
+        <di:waypoint x="758.5" y="285.0" />
+        <di:waypoint x="758.5" y="228.0" />
+        <di:waypoint x="775" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_join_1_Auto_compare" bpmnElement="Flow_Auto_join_1_Auto_compare">
+        <di:waypoint x="815" y="228.0" />
+        <di:waypoint x="863" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_compare_Auto_review" bpmnElement="Flow_Auto_compare_Auto_review">
+        <di:waypoint x="1032" y="228.0" />
+        <di:waypoint x="1085" y="228.0" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_Flow_Auto_review_Auto_end" bpmnElement="Flow_Auto_review_Auto_end">
+        <di:waypoint x="1254" y="228.0" />
+        <di:waypoint x="1312" y="228.0" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
